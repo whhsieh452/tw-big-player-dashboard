@@ -1713,11 +1713,11 @@
         modalChartInstance = new Chart(ctx, {
           type: 'bar',
           data: {
-            labels: s.daily5d.map(d => d.d.slice(5)),
+            labels: s.daily5d.map(d => String(d.date ?? d.d ?? '').slice(5)),
             datasets: [
-              { label: '外資', data: s.daily5d.map(d => d.f), backgroundColor: 'rgba(244,63,94,0.8)', borderRadius: 3 },
-              { label: '投信', data: s.daily5d.map(d => d.t), backgroundColor: 'rgba(245,158,11,0.85)', borderRadius: 3 },
-              { label: '自營商', data: s.daily5d.map(d => d.dl), backgroundColor: 'rgba(56,189,248,0.8)', borderRadius: 3 }
+              { label: '外資', data: s.daily5d.map(d => d.foreign ?? d.f ?? 0), backgroundColor: 'rgba(244,63,94,0.8)', borderRadius: 3 },
+              { label: '投信', data: s.daily5d.map(d => d.trust ?? d.t ?? 0), backgroundColor: 'rgba(245,158,11,0.85)', borderRadius: 3 },
+              { label: '自營商', data: s.daily5d.map(d => d.dealer ?? d.dl ?? 0), backgroundColor: 'rgba(56,189,248,0.8)', borderRadius: 3 }
             ]
           },
           options: {
@@ -1745,11 +1745,11 @@
             <tbody class="divide-y divide-slate-100 dark:divide-slate-800/60 tabular-nums">
               ${s.daily5d.map(d => `
                 <tr>
-                  <td class="py-1.5 px-2 text-left text-slate-600 dark:text-slate-300">${d.d}</td>
-                  <td class="py-1.5 px-2 ${colorClass(d.f)}">${fmtSigned(d.f)}</td>
-                  <td class="py-1.5 px-2 ${colorClass(d.t)}">${fmtSigned(d.t)}</td>
-                  <td class="py-1.5 px-2 ${colorClass(d.dl)}">${fmtSigned(d.dl)}</td>
-                  <td class="py-1.5 px-2 font-bold ${colorClass(d.tot)}">${fmtSigned(d.tot)}</td>
+                  <td class="py-1.5 px-2 text-left text-slate-600 dark:text-slate-300">${d.date ?? d.d ?? ''}</td>
+                  <td class="py-1.5 px-2 ${colorClass((d.foreign ?? d.f ?? 0))}">${fmtSigned((d.foreign ?? d.f ?? 0))}</td>
+                  <td class="py-1.5 px-2 ${colorClass((d.trust ?? d.t ?? 0))}">${fmtSigned((d.trust ?? d.t ?? 0))}</td>
+                  <td class="py-1.5 px-2 ${colorClass((d.dealer ?? d.dl ?? 0))}">${fmtSigned((d.dealer ?? d.dl ?? 0))}</td>
+                  <td class="py-1.5 px-2 font-bold ${colorClass((d.total ?? d.tot ?? 0))}">${fmtSigned((d.total ?? d.tot ?? 0))}</td>
                 </tr>
               `).join('')}
             </tbody>
@@ -2107,24 +2107,21 @@
       // Prioritize individual stocks (non-ETF) with strong big1000Chg1w + upgrade/sync
       const nonEtf = MARKET_DATA.stocks.filter(s => !s.isEtf && s.big1000Chg1w !== null && s.big1000Chg1w !== undefined);
       const sorted = [...nonEtf].sort((a, b) => (b.big1000Chg1w || 0) - (a.big1000Chg1w || 0));
-      const picks = [];
-      ['6416', '4576', '6834'].forEach(c => {
-        const hit = sorted.find(x => x.code === c);
-        if (hit && !picks.some(p => p.code === hit.code)) picks.push(hit);
+      // Dynamic weekly spotlight: top 3 non-ETF by big1000Chg1w (prioritize 連買2週 / 千張同步 with rising concentration)
+      const ranked = [...nonEtf].sort((a, b) => {
+        const aBoost = (a.tdccSeqTag === 'buy2' ? 3 : 0) + ((a.holdersChg1w || 0) < 0 ? 1.5 : 0);
+        const bBoost = (b.tdccSeqTag === 'buy2' ? 3 : 0) + ((b.holdersChg1w || 0) < 0 ? 1.5 : 0);
+        return ((b.big1000Chg1w || 0) + bBoost) - ((a.big1000Chg1w || 0) + aBoost);
       });
-      sorted.forEach(x => {
-        if (picks.length < 3 && !picks.some(p => p.code === x.code)) picks.push(x);
-      });
-      return picks;
+      return ranked.slice(0, 3);
     }
 
     function renderWeeklySpotlight() {
       const cands = getSpotlightCandidates();
       if (!cands.length) return;
       if (!wrSpotlightCode || !cands.some(c => c.code === wrSpotlightCode)) {
-        // Default to 4576 大銀微系統 if present (mirrors Threads focus), else #1
-        const fav = cands.find(c => c.code === '4576') || cands[0];
-        wrSpotlightCode = fav.code;
+        // Default to #1 dynamic spotlight pick of the week
+        wrSpotlightCode = cands[0].code;
       }
       const tabsEl = document.getElementById('wr-spotlight-tabs');
       if (tabsEl) {
