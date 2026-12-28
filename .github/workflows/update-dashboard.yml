@@ -1,0 +1,40 @@
+name: Update TW Big Player Dashboard
+
+on:
+  schedule:
+    # 台灣時間 (UTC+8) 週一至週五 22:00 自動執行 (UTC 14:00)
+    - cron: '0 14 * * 1-5'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Fetch latest TW stock data and rebuild index.html
+        run: python scripts/update_dashboard.py
+
+      - name: Commit and push updated dashboard
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -n "$(git status --porcelain)" ]; then
+            git add index.html data/dashboard_data.json
+            git commit -m "chore: update dashboard $(TZ=Asia/Taipei date +'%Y-%m-%d %H:%M')"
+            git push
+          else
+            echo "No changes to commit (holiday or data unchanged)."
+          fi
