@@ -224,7 +224,7 @@ def run_for_date(target_date: datetime.date, updated_stamp: str) -> bool:
 
     # Friday TDCC check
     tdcc_map = {}
-    if now_tw.weekday() == 4:
+    if target_date.weekday() == 4:
         try:
             tdcc_map = fetch_tdcc_map()
             print(f"Fetched TDCC snapshot: {len(tdcc_map)} codes")
