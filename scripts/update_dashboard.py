@@ -131,19 +131,17 @@ def fetch_tdcc_map():
             cur["big1000Lots"] += shares / 1000.0
     return agg
 
-def main():
-    now_tw = datetime.datetime.now(TW_TZ)
-    today_ymd = now_tw.strftime("%Y%m%d")
-    today_iso = now_tw.strftime("%Y-%m-%d")
-    today_md = now_tw.strftime("%m/%d")
-    today_slash = now_tw.strftime("%Y/%m/%d")
-    updated_stamp = now_tw.strftime("%Y-%m-%d %H:%M")
+def run_for_date(target_date: datetime.date, updated_stamp: str) -> bool:
+    today_ymd = target_date.strftime("%Y%m%d")
+    today_iso = target_date.strftime("%Y-%m-%d")
+    today_md = target_date.strftime("%m/%d")
+    today_slash = target_date.strftime("%Y/%m/%d")
 
     print(f"[{updated_stamp} TW] Checking TWSE BFI82U for {today_iso}...")
     bfi = get_json(f"https://www.twse.com.tw/rwd/zh/fund/BFI82U?response=json&dayDate={today_ymd}&type=day")
     if bfi.get("stat") != "OK" or not bfi.get("data"):
-        print("Market closed or post-market data not published yet. Skipping update.")
-        return
+        print(f"  -> {today_iso}: market closed or post-market data not published yet. Skipping.")
+        return False
 
     with open(DATA_PATH, "r", encoding="utf-8") as f:
         data = json.load(f)
@@ -408,7 +406,37 @@ def main():
     html = re.sub(r"當日 \(\d{2}/\d{2}\)", f"當日 ({today_md})", html)
     html = re.sub(r"最後更新：\d{4}-\d{2}-\d{2} \d{2}:\d{2}", f"最後更新：{updated_stamp}", html)
     INDEX_PATH.write_text(html, encoding="utf-8")
-    print(f"Successfully updated index.html and data/dashboard_data.json at {updated_stamp}!")
+    print(f"Successfully updated {today_iso} -> index.html & data/dashboard_data.json at {updated_stamp}!")
+    return True
+
+
+def main():
+    now_tw = datetime.datetime.now(TW_TZ)
+    today = now_tw.date()
+    updated_stamp = now_tw.strftime("%Y-%m-%d %H:%M")
+
+    with open(DATA_PATH, "r", encoding="utf-8") as f:
+        data = json.load(f)
+    latest_str = data.get("meta", {}).get("latestDate", "")
+    if latest_str:
+        latest_date = datetime.date.fromisoformat(latest_str)
+    else:
+        latest_date = today
+
+    min_start = today - datetime.timedelta(days=10)
+    start_date = max(latest_date + datetime.timedelta(days=1), min_start)
+
+    d_cur = start_date
+    updated_any = False
+    while d_cur <= today:
+        if d_cur.weekday() < 5:  # Mon-Fri only
+            if run_for_date(d_cur, updated_stamp):
+                updated_any = True
+        d_cur += datetime.timedelta(days=1)
+
+    if not updated_any:
+        print(f"[{updated_stamp} TW] No new trading day data found (latest={latest_str}).")
+
 
 if __name__ == "__main__":
     main()
