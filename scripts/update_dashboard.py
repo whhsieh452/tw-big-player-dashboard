@@ -150,12 +150,22 @@ def run_for_date(target_date: datetime.date, updated_stamp: str) -> bool:
     if prev_latest == today_iso:
         print(f"Data for {today_iso} already exists; refreshing timestamp & Yahoo technicals only.")
 
-    # Fetch TWSE datasets
-    t86 = get_json(f"https://www.twse.com.tw/rwd/zh/fund/T86?response=json&date={today_ymd}&selectType=ALLBUT0999")
-    mi = get_json(f"https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?response=json&date={today_ymd}&type=ALLBUT0999")
-    mg = get_json(f"https://www.twse.com.tw/rwd/zh/marginTrading/MI_MARGN?response=json&date={today_ymd}&selectType=ALL")
-    sbl = get_json(f"https://www.twse.com.tw/rwd/zh/marginTrading/TWT93U?response=json&date={today_ymd}")
-    dt = get_json(f"https://www.twse.com.tw/rwd/zh/dayTrading/TWTB4U?response=json&date={today_ymd}")
+    # Fetch TWSE datasets (best-effort: skip unpublished evening endpoints like MI_MARGN when triggered early)
+    def safe_get_json(label: str, url: str) -> dict:
+        try:
+            res = get_json(url)
+            if isinstance(res, dict) and res.get("stat") in (None, "OK"):
+                return res
+            print(f"  [SKIP] TWSE {label}: stat={res.get('stat') if isinstance(res, dict) else 'invalid'}")
+        except Exception as e:
+            print(f"  [SKIP] TWSE {label} failed: {e}")
+        return {}
+
+    t86 = safe_get_json("T86", f"https://www.twse.com.tw/rwd/zh/fund/T86?response=json&date={today_ymd}&selectType=ALLBUT0999")
+    mi = safe_get_json("MI_INDEX", f"https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?response=json&date={today_ymd}&type=ALLBUT0999")
+    mg = safe_get_json("MI_MARGN", f"https://www.twse.com.tw/rwd/zh/marginTrading/MI_MARGN?response=json&date={today_ymd}&selectType=ALL")
+    sbl = safe_get_json("TWT93U", f"https://www.twse.com.tw/rwd/zh/marginTrading/TWT93U?response=json&date={today_ymd}")
+    dt = safe_get_json("TWTB4U", f"https://www.twse.com.tw/rwd/zh/dayTrading/TWTB4U?response=json&date={today_ymd}")
 
     twse_flow = {}
     for row in t86.get("data", []):
@@ -252,9 +262,12 @@ def run_for_date(target_date: datetime.date, updated_stamp: str) -> bool:
     data["meta"]["dates5d"] = new_dates5d
     data["meta"]["lastUpdated"] = updated_stamp
     sd = data["meta"]["sourceDates"]
-    sd["twseFlow"] = today_iso
-    sd["twseMargin"] = today_iso
-    sd["dayTrade"] = today_iso
+    if twse_flow:
+        sd["twseFlow"] = today_iso
+    if twse_margin:
+        sd["twseMargin"] = today_iso
+    if twse_dt:
+        sd["dayTrade"] = today_iso
     if tpex_flow:
         sd["tpexFlow"] = today_iso
 
