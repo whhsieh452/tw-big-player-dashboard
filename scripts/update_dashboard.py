@@ -169,41 +169,47 @@ def run_for_date(target_date: datetime.date, updated_stamp: str) -> bool:
 
     twse_flow = {}
     for row in t86.get("data", []):
-        code = row[0].strip()
-        twse_flow[code] = (round(to_int(row[4]) / 1000), round(to_int(row[10]) / 1000), round(to_int(row[11]) / 1000), round(to_int(row[-1]) / 1000))
+        if len(row) > 11:
+            code = row[0].strip()
+            twse_flow[code] = (round(to_int(row[4]) / 1000), round(to_int(row[10]) / 1000), round(to_int(row[11]) / 1000), round(to_int(row[-1]) / 1000))
 
     twse_px = {}
     if mi.get("tables") and len(mi["tables"]) > 8:
         for row in mi["tables"][8].get("data", []):
-            code = row[0].strip()
-            vol_lots = round(to_int(row[2]) / 1000)
-            close = to_float(row[8])
-            sign_html = str(row[9])
-            chg_abs = to_float(row[10], 0.0) or 0.0
-            chg = -chg_abs if "-" in sign_html else (chg_abs if "+" in sign_html else 0.0)
-            if close and close > 0:
-                prev = close - chg
-                twse_px[code] = (close, round(chg, 2), round(chg / prev * 100.0, 2) if prev > 0 else 0.0, vol_lots)
+            if len(row) > 10:
+                code = row[0].strip()
+                vol_lots = round(to_int(row[2]) / 1000)
+                close = to_float(row[8])
+                sign_html = str(row[9])
+                chg_abs = to_float(row[10], 0.0) or 0.0
+                chg = -chg_abs if "-" in sign_html else (chg_abs if "+" in sign_html else 0.0)
+                if close and close > 0:
+                    prev = close - chg
+                    twse_px[code] = (close, round(chg, 2), round(chg / prev * 100.0, 2) if prev > 0 else 0.0, vol_lots)
 
     twse_margin = {}
     if mg.get("tables") and len(mg["tables"]) > 1:
         for row in mg["tables"][1].get("data", []):
-            code = row[0].strip()
-            mb, mp = to_int(row[6]), to_int(row[5])
-            sb, sp = to_int(row[12]), to_int(row[11])
-            twse_margin[code] = (mb, mb - mp, sb, sb - sp)
+            if len(row) > 12:
+                code = row[0].strip()
+                mb, mp = to_int(row[6]), to_int(row[5])
+                sb, sp = to_int(row[12]), to_int(row[11])
+                twse_margin[code] = (mb, mb - mp, sb, sb - sp)
 
     twse_sbl = {}
     for row in sbl.get("data", []):
-        code = row[0].strip()
-        prev_s = to_int(row[8])
-        cur_s = to_int(row[12]) if len(row) > 12 else prev_s
-        twse_sbl[code] = (cur_s, cur_s - prev_s)
+        if len(row) > 8:
+            code = row[0].strip()
+            prev_s = to_int(row[8])
+            cur_s = to_int(row[12]) if len(row) > 12 else prev_s
+            twse_sbl[code] = (cur_s, cur_s - prev_s)
 
     twse_dt = {}
     if dt.get("tables") and len(dt["tables"]) > 1:
         for row in dt["tables"][1].get("data", []):
-            twse_dt[row[0].strip()] = round(to_int(row[3]) / 1000)
+            # Afternoon unpublished TWTB4U returns only 3 columns (eligible list without volume yet)
+            if len(row) > 3:
+                twse_dt[row[0].strip()] = round(to_int(row[3]) / 1000)
 
     # Best-effort TPEx OpenAPI
     tpex_flow, tpex_px = {}, {}
