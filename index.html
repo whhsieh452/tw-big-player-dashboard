@@ -851,15 +851,18 @@
         { title: '自營商買賣超', val: latest.dealer, cum: sum5.dealer, icon: 'activity' }
       ];
 
+      const flowDate = (latest && latest.date ? latest.date : (MARKET_DATA.meta.latestDate || '')).slice(5).replace('-', '/');
       const fut = MARKET_DATA.futures5d[MARKET_DATA.futures5d.length - 1];
+      const futDate = (fut && fut.date ? fut.date : (MARKET_DATA.meta.latestDate || '')).slice(5).replace('-', '/');
+      const futVal = fut ? (fut.foreignOI ?? fut.foreign) : null;
       const futCardHtml = fut ? `
         <div class="col-span-2 lg:col-span-1 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] p-4 shadow-sm">
           <div class="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-1.5">
-            <span>外資台指期未平倉 (12/17)</span>
+            <span>外資台指期未平倉 (${futDate})</span>
             <i data-lucide="layers" class="w-4 h-4 opacity-75"></i>
           </div>
-          <div class="text-xl sm:text-2xl font-bold tabular-nums ${colorClass(fut.foreignOI)}">
-            ${fmtSigned(fut.foreignOI)} <span class="text-xs font-normal">口</span>
+          <div class="text-xl sm:text-2xl font-bold tabular-nums ${colorClass(futVal)}">
+            ${fmtSigned(futVal)} <span class="text-xs font-normal">口</span>
           </div>
           <div class="mt-1.5 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
             單日增減：<span class="font-semibold ${colorClass(fut.foreignChg)}">${fmtSigned(fut.foreignChg)} 口</span>
@@ -869,7 +872,7 @@
       document.getElementById('kpi-grid').innerHTML = cards.map(c => `
         <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] p-4 shadow-sm">
           <div class="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-1.5">
-            <span>${c.title} (12/17)</span>
+            <span>${c.title} (${flowDate})</span>
             <i data-lucide="${c.icon}" class="w-4 h-4 opacity-75"></i>
           </div>
           <div class="text-xl sm:text-2xl font-bold tabular-nums ${colorClass(c.val)}">
