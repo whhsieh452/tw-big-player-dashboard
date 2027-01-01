@@ -83,7 +83,7 @@
           <div class="flex items-center gap-2 flex-wrap">
             <h1 class="text-base sm:text-lg font-bold tracking-tight">台股大戶進出儀表板 & 排行榜</h1>
             <span class="inline-flex items-center gap-1 rounded-full bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 px-2.5 py-0.5 text-xs font-medium">
-              最新交易日 2026-12-24
+              最新交易日 2026-12-31
             </span>
           </div>
           <p class="text-xs text-slate-500 dark:text-slate-400">
@@ -95,7 +95,7 @@
       <div class="flex flex-col sm:items-end gap-1 w-full sm:w-auto">
         <div id="last-updated-badge" class="inline-flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap self-end">
           <i data-lucide="clock" class="w-3 h-3 text-slate-400"></i>
-          <span>最後更新：2026-12-26 20:26</span>
+          <span>最後更新：2026-12-31 21:51</span>
         </div>
         <div class="flex items-center gap-2 w-full sm:w-auto">
         <div class="relative flex-1 sm:w-64">
@@ -2105,6 +2105,22 @@
     function selectWrSpotlight(code) {
       wrSpotlightCode = code;
       renderWeeklySpotlight();
+    (function syncHeaderMetaBadges() {
+      const latestDt = (MARKET_DATA.meta && MARKET_DATA.meta.latestDate) || '';
+      const lastUpd = (MARKET_DATA.meta && MARKET_DATA.meta.lastUpdated) || '';
+      if (latestDt) {
+        document.querySelectorAll('span, div').forEach(el => {
+          if (el.children.length === 0 && /^最新交易日\s+\d{4}-\d{2}-\d{2}$/.test(el.textContent.trim())) {
+            el.textContent = `最新交易日 ${latestDt}`;
+          }
+        });
+      }
+      if (lastUpd) {
+        const badge = document.getElementById('last-updated-badge');
+        if (badge) badge.textContent = `最後更新：${lastUpd}`;
+      }
+    })();
+
     (function syncTdccRangeLabels() {
       const fm = MARKET_DATA.fullMarketTdcc;
       const cur = (fm && fm.date) || MARKET_DATA.meta.tdccDate || '';
