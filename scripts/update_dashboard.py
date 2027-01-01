@@ -119,7 +119,7 @@ def fetch_tdcc_map():
         people = to_int(row.get("人數"), 0)
         shares = to_int(row.get("股數"), 0)
         pct = to_float(row.get("占集保庫存數比例%"), 0.0) or 0.0
-        cur = agg.setdefault(code, {"holders": 0, "totalLots": 0.0, "big400Pct": 0.0, "big1000Pct": 0.0, "big400Lots": 0.0, "big1000Lots": 0.0, "date": str(row.get("資料日期", ""))})
+        cur = agg.setdefault(code, {"holders": 0, "totalLots": 0.0, "big400Pct": 0.0, "big1000Pct": 0.0, "big400Lots": 0.0, "big1000Lots": 0.0, "date": str(row.get("\ufeff資料日期", row.get("資料日期", ""))).strip()})
         if 1 <= lvl <= 15:
             cur["holders"] += people
             cur["totalLots"] += shares / 1000.0
@@ -238,14 +238,22 @@ def run_for_date(target_date: datetime.date, updated_stamp: str) -> bool:
     except Exception as e:
         print(f"TPEx close fetch skipped (will use Yahoo fallback): {e}")
 
-    # Friday TDCC check
+    # Check TDCC OpenAPI on every run (catches holiday Thursday closings like 12/24 & 12/31 too!)
     tdcc_map = {}
-    if target_date.weekday() == 4:
-        try:
-            tdcc_map = fetch_tdcc_map()
-            print(f"Fetched TDCC snapshot: {len(tdcc_map)} codes")
-        except Exception as e:
-            print(f"TDCC fetch skipped: {e}")
+    tdcc_iso = ""
+    try:
+        cand_map = fetch_tdcc_map()
+        sample_dt = next((v.get("date", "") for v in cand_map.values() if v.get("date")), "")
+        if len(sample_dt) == 8 and sample_dt.isdigit():
+            tdcc_iso = f"{sample_dt[:4]}-{sample_dt[4:6]}-{sample_dt[6:8]}"
+        prev_tdcc = data.get("meta", {}).get("tdccDate", "")
+        if tdcc_iso and tdcc_iso > prev_tdcc:
+            tdcc_map = cand_map
+            print(f"  [TDCC NEW] {prev_tdcc} -> {tdcc_iso} ({len(tdcc_map)} codes)")
+        else:
+            print(f"  [TDCC] latest on API is {tdcc_iso or 'unknown'} (already synced: {prev_tdcc})")
+    except Exception as e:
+        print(f"TDCC fetch skipped: {e}")
 
     # Yahoo Finance 20d OHLCV
     twii_bars = fetch_yahoo_20d("^TWII")
@@ -352,11 +360,12 @@ def run_for_date(target_date: datetime.date, updated_stamp: str) -> bool:
                 s["big1000Chg1w"] = round(s["big1000Pct"] - old_1000, 2)
             if old_h is not None:
                 s["holdersChg1w"] = s["holders"] - old_h
-            hist = [h for h in s.get("tdccHistory", []) if h["date"] != today_iso]
-            hist.append({"date": today_iso, "big400Pct": s["big400Pct"], "big1000Pct": s["big1000Pct"], "holders": s["holders"]})
+            td_key = tdcc_iso or today_iso
+            hist = [h for h in s.get("tdccHistory", []) if h["date"] != td_key]
+            hist.append({"date": td_key, "big400Pct": s["big400Pct"], "big1000Pct": s["big1000Pct"], "holders": s["holders"]})
             s["tdccHistory"] = hist[-12:]
-            sd["tdcc"] = today_iso
-            data["meta"]["tdccDate"] = today_iso
+            sd["tdcc"] = td_key
+            data["meta"]["tdccDate"] = td_key
 
         vol = s.get("volumeLots") or 0
         s["volSharePct"] = round((s.get("totalNet") or 0) / vol * 100.0, 1) if vol > 0 else 0.0
@@ -397,6 +406,13 @@ def run_for_date(target_date: datetime.date, updated_stamp: str) -> bool:
                 s["vwap20d"] = round(vwap, 2)
                 s["vwap20dBiasPct"] = round((c1 - vwap) / vwap * 100.0, 2)
             s["hist20d"] = [[d, c, round(v / 1000)] for d, c, v in last20]
+
+    if tdcc_map and tdcc_iso:
+        old_fm = data.get("fullMarketTdcc") or {}
+        if old_fm.get("date") and old_fm["date"] != tdcc_iso:
+            old_fm["prevDate"] = old_fm["date"]
+            old_fm["date"] = tdcc_iso
+            data["fullMarketTdcc"] = old_fm
 
     # Recompute sectorFlow
     sec_map = {}
